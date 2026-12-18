@@ -73,6 +73,7 @@ spring:
       port: 6379
 #      password:
 
+
   # Elasticsearch 配置
   elasticsearch:
     # 是否开启 Elasticsearch 搜索引擎功能：true-开启 false-不开启
