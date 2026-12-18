@@ -60,6 +60,13 @@ public class CacheConsts {
      */
     public static final String REDIS_VISIT_RANK_SNAPSHOT_KEY = "novel:rank:visit:snapshot";
 
+    /**
+     * 书籍不存在的空值缓存前缀（防缓存穿透，短 TTL）
+     */
+    public static final String REDIS_BOOK_NULL_KEY = "novel:book:null:";
+
+
+
 
     /**
      * 小说新书榜缓存

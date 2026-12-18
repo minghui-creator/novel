@@ -1,6 +1,8 @@
 package io.github.xxyopen.novel.manager.cache;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import io.github.xxyopen.novel.core.common.constant.ErrorCodeEnum;
+import io.github.xxyopen.novel.core.common.exception.BusinessException;
 import io.github.xxyopen.novel.core.constant.CacheConsts;
 import io.github.xxyopen.novel.core.constant.DatabaseConsts;
 import io.github.xxyopen.novel.dao.entity.BookChapter;
@@ -12,8 +14,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -30,12 +34,21 @@ public class BookInfoCacheManager {
 
     private final BookChapterMapper bookChapterMapper;
 
+    private final StringRedisTemplate stringRedisTemplate;
+
+
+
     /**
      * 从缓存中查询小说信息（先判断缓存中是否已存在，存在则直接从缓存中取，否则执行方法体中的逻辑后缓存结果）
      */
     @Cacheable(cacheManager = CacheConsts.CAFFEINE_CACHE_MANAGER,
         value = CacheConsts.BOOK_INFO_CACHE_NAME)
     public BookInfoRespDto getBookInfo(Long id) {
+        // 防穿透：之前查过这个 id 不存在，直接拒绝，不再查库
+        if (Boolean.TRUE.equals(
+                stringRedisTemplate.hasKey(CacheConsts.REDIS_BOOK_NULL_KEY + id))) {
+            throw new BusinessException(ErrorCodeEnum.BOOK_NOT_FOUND);
+        }
         return cachePutBookInfo(id);
     }
 
@@ -47,6 +60,14 @@ public class BookInfoCacheManager {
     public BookInfoRespDto cachePutBookInfo(Long id) {
         // 查询基础信息
         BookInfo bookInfo = bookInfoMapper.selectById(id);
+
+        if (bookInfo == null) {
+            // 空值缓存：5 分钟内同一个不存在的 id 不再打数据库
+            stringRedisTemplate.opsForValue().set(
+                    CacheConsts.REDIS_BOOK_NULL_KEY + id, "1", Duration.ofMinutes(5));
+            throw new BusinessException(ErrorCodeEnum.BOOK_NOT_FOUND);
+        }
+
         // 查询首章ID
         QueryWrapper<BookChapter> queryWrapper = new QueryWrapper<>();
         queryWrapper
