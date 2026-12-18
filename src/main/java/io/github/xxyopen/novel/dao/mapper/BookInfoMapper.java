@@ -46,6 +46,13 @@ public interface BookInfoMapper extends BaseMapper<BookInfo> {
     void addVisitCount(@Param("bookId") Long bookId);
 
     /**
+     * 覆盖写书籍点击量（定时任务同步用）
+     */
+    @Update("UPDATE book_info SET visit_count = #{visitCount} WHERE id = #{bookId}")
+    int updateVisitCount(@Param("bookId") Long bookId, @Param("visitCount") Long visitCount);
+
+
+    /**
      * 小说搜索
      * @param page mybatis-plus 分页对象
      * @param condition 搜索条件

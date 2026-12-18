@@ -27,6 +27,7 @@ import io.github.xxyopen.novel.dto.resp.*;
 import io.github.xxyopen.novel.manager.cache.*;
 import io.github.xxyopen.novel.manager.dao.UserDaoManager;
 import io.github.xxyopen.novel.manager.mq.AmqpMsgManager;
+import io.github.xxyopen.novel.manager.redis.BookVisitRankManager;
 import io.github.xxyopen.novel.service.BookService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +59,9 @@ public class BookServiceImpl implements BookService {
     private final BookCategoryCacheManager bookCategoryCacheManager;
 
     private final BookRankCacheManager bookRankCacheManager;
+
+    private final BookVisitRankManager bookVisitRankManager;
+
 
     private final BookInfoCacheManager bookInfoCacheManager;
 
@@ -169,11 +173,18 @@ public class BookServiceImpl implements BookService {
         return RestResp.ok(respDtoList);
     }
 
+//    @Override
+//    public RestResp<Void> addVisitCount(Long bookId) {
+//        bookInfoMapper.addVisitCount(bookId);
+//        return RestResp.ok();
+//    }
     @Override
     public RestResp<Void> addVisitCount(Long bookId) {
-        bookInfoMapper.addVisitCount(bookId);
+        // 点击量先写 Redis（ZSet 总分 +1，并标记待同步），由定时任务批量覆盖回数据库
+        bookVisitRankManager.incrementVisit(bookId);
         return RestResp.ok();
     }
+
 
     @Override
     public RestResp<Long> getPreChapterId(Long chapterId) {

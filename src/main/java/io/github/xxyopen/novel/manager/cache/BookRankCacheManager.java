@@ -7,6 +7,8 @@ import io.github.xxyopen.novel.dao.entity.BookInfo;
 import io.github.xxyopen.novel.dao.mapper.BookInfoMapper;
 import io.github.xxyopen.novel.dto.resp.BookRankRespDto;
 import java.util.List;
+
+import io.github.xxyopen.novel.manager.redis.BookVisitRankManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Component;
@@ -23,16 +25,40 @@ public class BookRankCacheManager {
 
     private final BookInfoMapper bookInfoMapper;
 
+    private final BookVisitRankManager bookVisitRankManager;
+
+
     /**
      * 查询小说点击榜列表，并放入缓存中
      */
-    @Cacheable(cacheManager = CacheConsts.REDIS_CACHE_MANAGER,
-        value = CacheConsts.BOOK_VISIT_RANK_CACHE_NAME)
+//    @Cacheable(cacheManager = CacheConsts.REDIS_CACHE_MANAGER,
+//        value = CacheConsts.BOOK_VISIT_RANK_CACHE_NAME)
+//    public List<BookRankRespDto> listVisitRankBooks() {
+//        QueryWrapper<BookInfo> bookInfoQueryWrapper = new QueryWrapper<>();
+//        bookInfoQueryWrapper.orderByDesc(DatabaseConsts.BookTable.COLUMN_VISIT_COUNT);
+//        return listRankBooks(bookInfoQueryWrapper);
+//    }
+
+    /**
+     * 查询小说点击榜列表：优先读定时任务生成的快照，没有快照再查库兜底
+     */
     public List<BookRankRespDto> listVisitRankBooks() {
+        List<BookRankRespDto> snapshot = bookVisitRankManager.getRankSnapshot();
+        if (snapshot != null) {
+            return snapshot;
+        }
+        return listVisitRankBooksFromDb();
+    }
+
+    /**
+     * 兜底：直接从数据库查点击榜（首次启动 / Redis 重启还没生成快照时用）
+     */
+    private List<BookRankRespDto> listVisitRankBooksFromDb() {
         QueryWrapper<BookInfo> bookInfoQueryWrapper = new QueryWrapper<>();
         bookInfoQueryWrapper.orderByDesc(DatabaseConsts.BookTable.COLUMN_VISIT_COUNT);
         return listRankBooks(bookInfoQueryWrapper);
     }
+
 
     /**
      * 查询小说新书榜列表，并放入缓存中

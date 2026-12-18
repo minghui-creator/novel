@@ -39,6 +39,28 @@ public class CacheConsts {
      */
     public static final String BOOK_VISIT_RANK_CACHE_NAME = "bookVisitRankCache";
 
+
+    /**
+     * 点击量排行 ZSet：member=书id，score=总点击量
+     */
+    public static final String REDIS_VISIT_RANK_KEY = "novel:rank:visit";
+
+    /**
+     * 点击量脏数据集合：记录本轮被点过的书id
+     */
+    public static final String REDIS_VISIT_DIRTY_KEY = "novel:rank:visit:dirty";
+
+    /**
+     * 正在处理的脏数据集合（由 dirty RENAME 过来）
+     */
+    public static final String REDIS_VISIT_DIRTY_PROCESSING_KEY = "novel:rank:visit:dirty:processing";
+
+    /**
+     * 点击榜快照：前30名的榜单列表 JSON
+     */
+    public static final String REDIS_VISIT_RANK_SNAPSHOT_KEY = "novel:rank:visit:snapshot";
+
+
     /**
      * 小说新书榜缓存
      */
