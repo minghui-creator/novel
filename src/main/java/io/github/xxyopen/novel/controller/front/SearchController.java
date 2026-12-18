@@ -1,5 +1,6 @@
 package io.github.xxyopen.novel.controller.front;
 
+import io.github.xxyopen.novel.core.annotation.RateLimit;
 import io.github.xxyopen.novel.core.common.resp.PageRespDto;
 import io.github.xxyopen.novel.core.common.resp.RestResp;
 import io.github.xxyopen.novel.core.constant.ApiRouterConsts;
@@ -31,6 +32,7 @@ public class SearchController {
     /**
      * 小说搜索接口
      */
+    @RateLimit(prefix = "search", windowSeconds = 10, limit = 5)
     @Operation(summary = "小说搜索接口")
     @GetMapping("books")
     public RestResp<PageRespDto<BookInfoRespDto>> searchBooks(

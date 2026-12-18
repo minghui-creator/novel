@@ -29,6 +29,14 @@ public enum ErrorCodeEnum {
      */
     USER_ERROR("A0001", "用户端错误"),
 
+
+    /**
+     * 请求过于频繁
+     */
+    RATE_LIMIT("A0002", "请求过于频繁，请稍后再试"),
+
+
+
     /**
      * 二级宏观错误码，用户注册错误
      */
@@ -143,6 +151,8 @@ public enum ErrorCodeEnum {
      * 一级宏观错误码，中间件服务出错
      */
     MIDDLEWARE_SERVICE_ERROR("C0100", "中间件服务出错");
+
+
 
     /**
      * 错误码
