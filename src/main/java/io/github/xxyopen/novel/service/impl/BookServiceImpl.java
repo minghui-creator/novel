@@ -31,6 +31,7 @@ import io.github.xxyopen.novel.manager.redis.BookVisitRankManager;
 import io.github.xxyopen.novel.service.BookService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -85,6 +87,9 @@ public class BookServiceImpl implements BookService {
 
     private final UserConsumeLogMapper userConsumeLogMapper;
 
+    private final ThreadPoolTaskExecutor detailQueryExecutor;
+
+
     private static final Integer REC_BOOK_COUNT = 4;
 
     @Override
@@ -107,30 +112,76 @@ public class BookServiceImpl implements BookService {
         return RestResp.ok(bookInfoCacheManager.getBookInfo(bookId));
     }
 
+//    @Override
+//    public RestResp<BookChapterAboutRespDto> getLastChapterAbout(Long bookId) {
+//        // 查询小说信息
+//        BookInfoRespDto bookInfo = bookInfoCacheManager.getBookInfo(bookId);
+//
+//        // 查询最新章节信息
+//        BookChapterRespDto bookChapter = bookChapterCacheManager.getChapter(
+//            bookInfo.getLastChapterId());
+//
+//        // 查询章节内容
+//        String content = bookContentCacheManager.getBookContent(bookInfo.getLastChapterId());
+//
+//        // 查询章节总数
+//        QueryWrapper<BookChapter> chapterQueryWrapper = new QueryWrapper<>();
+//        chapterQueryWrapper.eq(DatabaseConsts.BookChapterTable.COLUMN_BOOK_ID, bookId);
+//        Long chapterTotal = bookChapterMapper.selectCount(chapterQueryWrapper);
+//
+//        // 组装数据并返回
+//        return RestResp.ok(BookChapterAboutRespDto.builder()
+//            .chapterInfo(bookChapter)
+//            .chapterTotal(chapterTotal)
+//            .contentSummary(content.substring(0, 30))
+//            .build());
+//    }
+
     @Override
     public RestResp<BookChapterAboutRespDto> getLastChapterAbout(Long bookId) {
-        // 查询小说信息
+        // 1. 小说信息（先拿到，后面要用它的 lastChapterId）
         BookInfoRespDto bookInfo = bookInfoCacheManager.getBookInfo(bookId);
+        Long lastChapterId = bookInfo.getLastChapterId();
 
-        // 查询最新章节信息
-        BookChapterRespDto bookChapter = bookChapterCacheManager.getChapter(
-            bookInfo.getLastChapterId());
+        // 2. 章节总数与章节/内容互不依赖，先交给线程池异步查
+        CompletableFuture<Long> totalFuture = CompletableFuture.supplyAsync(() -> {
+            QueryWrapper<BookChapter> chapterQueryWrapper = new QueryWrapper<>();
+            chapterQueryWrapper.eq(DatabaseConsts.BookChapterTable.COLUMN_BOOK_ID, bookId);
+            return bookChapterMapper.selectCount(chapterQueryWrapper);
+        }, detailQueryExecutor);
 
-        // 查询章节内容
-        String content = bookContentCacheManager.getBookContent(bookInfo.getLastChapterId());
+        // 还没发过章节的新书：不查章节和内容，避免 lastChapterId 为空时空指针
+        if (lastChapterId == null || lastChapterId <= 0) {
+            return RestResp.ok(BookChapterAboutRespDto.builder()
+                    .chapterInfo(null)
+                    .chapterTotal(totalFuture.join())
+                    .contentSummary("")
+                    .build());
+        }
 
-        // 查询章节总数
-        QueryWrapper<BookChapter> chapterQueryWrapper = new QueryWrapper<>();
-        chapterQueryWrapper.eq(DatabaseConsts.BookChapterTable.COLUMN_BOOK_ID, bookId);
-        Long chapterTotal = bookChapterMapper.selectCount(chapterQueryWrapper);
+        // 3. 章节信息 + 章节内容并行查
+        CompletableFuture<BookChapterRespDto> chapterFuture = CompletableFuture.supplyAsync(
+                () -> bookChapterCacheManager.getChapter(lastChapterId), detailQueryExecutor);
+        CompletableFuture<String> contentFuture = CompletableFuture.supplyAsync(
+                () -> bookContentCacheManager.getBookContent(lastChapterId), detailQueryExecutor);
 
-        // 组装数据并返回
+        // 4. 等三个结果（提交时已经开始并行跑了）
+        BookChapterRespDto bookChapter = chapterFuture.join();
+        String content = contentFuture.join();
+        Long chapterTotal = totalFuture.join();
+
+        // 章节内容不足 30 字时不能直接 substring(0, 30)，会越界
+        String contentSummary = content == null ? ""
+                : content.substring(0, Math.min(30, content.length()));
+
         return RestResp.ok(BookChapterAboutRespDto.builder()
-            .chapterInfo(bookChapter)
-            .chapterTotal(chapterTotal)
-            .contentSummary(content.substring(0, 30))
-            .build());
+                .chapterInfo(bookChapter)
+                .chapterTotal(chapterTotal)
+                .contentSummary(contentSummary)
+                .build());
     }
+
+
 
     @Override
     public RestResp<List<BookInfoRespDto>> listRecBooks(Long bookId)
